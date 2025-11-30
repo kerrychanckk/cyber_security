@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>網絡安全挑戰賽 - TSK Edition (修復版)</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --accent: #3498db;
+            --success: #27ae60;
+            --error: #c0392b;
+            --light: #ecf0f1;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            background: white;
+            width: 90%;
+            max-width: 700px;
+            padding: 2rem;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        h1 { color: var(--primary); margin-bottom: 0.5rem; }
+        .subtitle { color: #7f8c8d; margin-bottom: 2rem; }
+
+        .game-area { min-height: 350px; display: flex; flex-direction: column; justify-content: center; }
+        
+        .question-card { display: none; animation: fadeIn 0.5s; }
+        .question-card.active { display: block; }
+
+        .scenario { font-size: 1.2rem; margin-bottom: 1rem; font-weight: 600; color: var(--primary); }
+        
+        .context {
+            background-color: #e8f6f3;
+            padding: 1.2rem;
+            border-radius: 8px;
+            margin-bottom: 1.5rem;
+            font-size: 1rem;
+            text-align: left;
+            border-left: 4px solid var(--accent);
+            line-height: 1.6;
+        }
+
+        .tag {
+            display: inline-block;
+            background: #e1e1e1;
+            color: #555;
+            font-size: 0.8rem;
+            padding: 2px 8px;
+            border-radius: 12px;
+            margin-bottom: 10px;
+        }
+
+        .options { display: grid; gap: 12px; }
+
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: transform 0.1s, background 0.3s;
+        }
+
+        button:hover { background-color: var(--accent); transform: translateY(-2px); }
+
+        button.choice-btn {
+            background-color: white;
+            color: var(--primary);
+            border: 2px solid #e0e0e0;
+            text-align: left;
+            padding: 15px;
+        }
+
+        button.choice-btn:hover { border-color: var(--accent); background-color: #f9f9f9; }
+        
+        button:disabled {
+            cursor: not-allowed;
+            opacity: 0.9;
+            transform: none;
+        }
+
+        .feedback { margin-top: 1.5rem; padding: 1rem; border-radius: 8px; display: none; text-align: left;}
+        .feedback.correct { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .feedback.wrong { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+
+        .progress-bar { width: 100%; height: 10px; background-color: var(--light); border-radius: 5px; margin-bottom: 2rem; overflow: hidden; }
+        .progress-fill { height: 100%; background-color: var(--success); width: 0%; transition: width 0.3s ease; }
+
+        .result-screen { display: none; }
+        .score-display { font-size: 3.5rem; font-weight: bold; color: var(--accent); margin: 1rem 0; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- Start Screen -->
+    <div id="start-screen">
+        <h1>🛡️ 網絡安全大挑戰</h1>
+        <p class="subtitle">每次隨機 5 題，看看你能否全部答對！</p>
+        <div style="margin: 2rem 0; font-size: 0.9rem; color: #666;">
+            包含主題：<br>
+            <span class="tag">雙重驗證 (2FA)</span> <span class="tag">AI 安全</span> <span class="tag">社交陷阱</span> <span class="tag">裝置防護</span>
+        </div>
+        <button onclick="startGame()">開始挑戰</button>
+    </div>
+
+    <!-- Game Screen -->
+    <div id="game-screen" style="display: none;">
+        <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+        <div class="game-area" id="quiz-container"></div>
+        <div id="feedback" class="feedback"></div>
+        <button id="next-btn" onclick="nextQuestion()" style="display: none; margin-top: 1rem; width: 100%;">下一題 ➜</button>
+    </div>
+
+    <!-- Result Screen -->
+    <div id="result-screen" class="result-screen">
+        <h1>挑戰完成！</h1>
+        <p>本次得分：</p>
+        <div class="score-display" id="final-score">0/5</div>
+        <p id="result-message"></p>
+        <button onclick="location.reload()">再挑戰一次 (新題目)</button>
+    </div>
+</div>
+
+<script>
+    // 完整 30 題題庫，已修復語法
+    const questionPool = [
+        // === 2-Step Verification (2FA) ===
+        { category: "2FA", scenario: "2FA 的防線", context: "學校啟用了『雙重驗證』(2FA)。即使駭客偷走了你的密碼，為什麼他們還是無法登入？", options: [{t:"因為他們沒有你的手機接收驗證碼",c:true}, {t:"因為密碼會自動變更",c:false}, {t:"因為學校網絡會自動封鎖陌生人",c:false}], explanation: "2FA 需要『你知道的(密碼)』加上『你擁有的(手機/Key)』，缺一不可。" },
+        { category: "2FA", scenario: "驗證碼詐騙", context: "你收到朋友的 WhatsApp 訊息：『我誤把驗證碼發到你手機了，能轉發給我嗎？』", options: [{t:"好，朋友有難當然要幫",c:false}, {t:"不理會，或者用電話確認本人身份",c:true}, {t:"截圖發給他",c:false}], explanation: "這是常見的詐騙手法，目的是盜用你的 WhatsApp 帳號。" },
+        { category: "2FA", scenario: "遺失手機", context: "如果你開啟了 2FA 但手機遺失了，怎麼辦？", options: [{t:"重新註冊一個新帳號",c:false}, {t:"使用預先下載的備用碼 (Backup Codes)",c:true}, {t:"打電話報警",c:false}], explanation: "啟用 2FA 時應務必下載並保存『備用碼』，以防手機遺失無法登入。" },
+        { category: "2FA", scenario: "2FA 的便利性", context: "在公用電腦上登入 Google 時，看到『在此裝置記住我』的選項，你應該？", options: [{t:"勾選它，這樣下次不用再輸入",c:false}, {t:"絕對不勾選",c:true}, {t:"如果不趕時間就不勾選",c:false}], explanation: "公用電腦絕對不要勾選『記住我』或『信任此瀏覽器』，否則下一個人可能直接登入。" },
+        { category: "2FA", scenario: "哪裡需要 2FA?", context: "以下哪個帳號最迫切需要開啟 2FA？", options: [{t:"主要 Email 和 銀行帳號",c:true}, {t:"不常用的遊戲論壇帳號",c:false}, {t:"學校圖書館預約系統",c:false}], explanation: "Email 通常是重置其他所有帳號密碼的關鍵，必須最高規格保護。" },
+
+        // === 密碼安全 ===
+        { category: "密碼", scenario: "密碼強度", context: "以下哪組密碼最難被駭客破解？", options: [{t:"ShengKungHui2025",c:false}, {t:"p@ssw0rd",c:false}, {t:"Purple-Elephant-Jump-99!",c:true}], explanation: "『通關密語 (Passphrase)』由隨機單字組成，長度夠長且好記，比短的亂碼更安全。" },
+        { category: "密碼", scenario: "密碼管理", context: "你有 10 個網上帳號，應該怎麼設定密碼？", options: [{t:"全部用同一個，方便記憶",c:false}, {t:"每個帳號都用不同密碼",c:true}, {t:"全部用 12345678",c:false}], explanation: "撞庫攻擊很常見。如果所有帳號用同一密碼，一個被盜，全部遭殃。" },
+        { category: "密碼", scenario: "瀏覽器記住密碼", context: "在學校圖書館電腦，瀏覽器詢問『是否儲存密碼』，你該怎麼選？", options: [{t:"是，方便下次用",c:false}, {t:"否，絕對不要在公用電腦儲存",c:true}, {t:"看心情",c:false}], explanation: "公用電腦儲存密碼等於把鑰匙插在門上。" },
+        { category: "密碼", scenario: "定期更換", context: "收到郵件說『你的密碼已過期，請點擊連結更改』，該怎麼做？", options: [{t:"立刻點擊更改",c:false}, {t:"忽略連結，自行到官方網站設定頁面更改",c:true}, {t:"回信罵他",c:false}], explanation: "這通常是釣魚郵件。永遠不要點郵件裡的『更改密碼』連結。" },
+        { category: "密碼", scenario: "密碼洩漏", context: "如果你懷疑 Instagram 密碼外洩了，第一步該做什麼？", options: [{t:"刪除 Instagram App",c:false}, {t:"立即更改密碼並開啟 2FA",c:true}, {t:"發文告訴大家",c:false}], explanation: "立即更改密碼能阻斷駭客的持續存取，開啟 2FA 則防止再次被盜。" },
+
+        // === AI 與新科技 ===
+        { category: "AI", scenario: "AI 聊天機器人", context: "你在用 ChatGPT 寫報告，需要分析一份包含同學姓名和電話的表格。可以上傳嗎？", options: [{t:"可以，AI 會幫我分析",c:false}, {t:"不可以，切勿將個人隱私資料上傳給公開 AI",c:true}, {t:"刪掉電話就可以",c:false}], explanation: "公開的 AI 模型可能會使用你的對話進行訓練，導致隱私外洩。" },
+        { category: "AI", scenario: "Deepfake 視訊", context: "視訊通話中，親戚突然叫你匯款救急，但表情有點不自然。可能是什麼？", options: [{t:"網絡訊號不好",c:false}, {t:"Deepfake (深偽技術) 詐騙",c:true}, {t:"他太累了",c:false}], explanation: "AI 換臉技術已能用於即時視訊詐騙。遇到匯款要求，務必掛斷後回撥電話確認。" },
+        { category: "AI", scenario: "AI 生成圖片", context: "網上看到一張名人被捕的照片，非常逼真。你應該？", options: [{t:"馬上轉發分享",c:false}, {t:"先查證主流媒體是否有報導",c:true}, {t:"存下來當桌布",c:false}], explanation: "AI 生成圖已能以假亂真，分享前務必查證 (Fact Check)。" },
+        { category: "AI", scenario: "聲音複製", context: "接到『爸爸』打來的電話說被綁架了，聲音一模一樣。你該怎麼辦？", options: [{t:"馬上匯款",c:false}, {t:"掛斷，直接撥打爸爸原本的電話確認",c:true}, {t:"大哭",c:false}], explanation: "AI 只需要幾秒鐘的音訊樣本就能複製人的聲音。" },
+        
+        // === 釣魚與郵件 ===
+        { category: "釣魚", scenario: "奇怪的附件", context: "收到一封『匯款單.exe』的郵件，寄件者是你認識的老師。怎麼做？", options: [{t:"打開看看",c:false}, {t:"絕對不開，.exe 是執行檔，很可能是病毒",c:true}, {t:"轉寄給同學",c:false}], explanation: "文件不應是 .exe 結尾。即使是熟人寄來，也可能是帳號被盜。" },
+        { category: "釣魚", scenario: "網址檢查", context: "想登入 PayMe，收到簡訊連結 `www.payrnme-hk.com`。這是真的嗎？", options: [{t:"是真的",c:false}, {t:"假的，網址拼寫有誤",c:true}, {t:"試試看",c:false}], explanation: "注意網址細微差別 (如 rn 看起來像 m)。" },
+        { category: "釣魚", scenario: "中獎通知", context: "網頁彈出『你是第 100 萬位訪客，獲得 iPhone 16！』", options: [{t:"趕快填資料領獎",c:false}, {t:"關閉視窗，這是詐騙",c:true}, {t:"分享給朋友",c:false}], explanation: "天下沒有白吃的午餐，這是典型的釣魚彈窗。" },
+        { category: "釣魚", scenario: "QR Code 風險", context: "街邊海報有個 QR Code 寫著『掃描領取免費珍珠奶茶』。安全嗎？", options: [{t:"安全，QR Code 只是連結",c:false}, {t:"有風險，可能導向惡意網站 (Quishing)",c:true}, {t:"只要不輸入密碼就沒事",c:false}], explanation: "Quishing (QR Code 釣魚) 越來越常見，掃描不明 QR Code 需謹慎。" },
+        { category: "釣魚", scenario: "緊急通知", context: "收到 Email 說『你的帳號將在 24 小時內刪除』，這利用了什麼心理？", options: [{t:"好奇心",c:false}, {t:"恐懼與急迫感",c:true}, {t:"貪小便宜",c:false}], explanation: "駭客常製造『假緊急』讓你來不及思考就行動。" },
+
+        // === Wi-Fi 與網絡 ===
+        { category: "網絡", scenario: "免費 Wi-Fi", context: "在商場看到無密碼的 `Free_WiFi_Guest`，想登入學校系統輸入資料。可以嗎？", options: [{t:"可以，方便就好",c:false}, {t:"不可以，應使用手機數據或 VPN",c:true}, {t:"登入速度快就沒問題",c:false}], explanation: "開放式 Wi-Fi 容易被駭客側錄封包，竊取帳號密碼。" },
+        { category: "網絡", scenario: "HTTPS", context: "網址列前方有個『鎖頭』符號 (HTTPS) 代表什麼？", options: [{t:"這網站絕對安全",c:false}, {t:"傳輸過程加密，但網站內容仍可能是假的",c:true}, {t:"這是政府認證的網站",c:false}], explanation: "HTTPS 只保證傳輸加密，不代表網站本身不是釣魚網站。" },
+        { category: "網絡", scenario: "藍牙", context: "搭地鐵時，是否應該一直開啟藍牙 (Bluetooth)？", options: [{t:"是，隨時連耳機",c:false}, {t:"否，不使用時應關閉，防止藍牙攻擊",c:true}, {t:"沒差，很省電",c:false}], explanation: "Blueborne 等漏洞可讓駭客透過藍牙入侵手機。" },
+
+        // === 裝置安全 ===
+        { category: "裝置", scenario: "系統更新", context: "電腦一直跳出『系統更新』通知，很煩。你應該？", options: [{t:"一直按『稍後提醒』",c:false}, {t:"盡快更新，修補安全漏洞",c:true}, {t:"把通知關掉",c:false}], explanation: "更新通常包含重要的安全補丁，拖延更新會讓裝置暴露在風險中。" },
+        { category: "裝置", scenario: "USB 隨身碟", context: "在地上撿到一個 USB 手指，看起來很高級。你會？", options: [{t:"插進電腦看是誰的",c:false}, {t:"交給校務處或 IT 部門處理，絕不插入自己電腦",c:true}, {t:"格式化後自己用",c:false}], explanation: "USB 可能預載了自動執行病毒 (Rubber Ducky)，一插即中毒。" },
+        { category: "裝置", scenario: "螢幕鎖定", context: "離開座位去洗手間，電腦應該？", options: [{t:"螢幕亮著沒關係",c:false}, {t:"鎖定螢幕 (Win+L)",c:true}, {t:"把螢幕關掉就好",c:false}], explanation: "實體安全也很重要，防止他人趁機操作你的電腦。" },
+        { category: "裝置", scenario: "App 權限", context: "下載一個『手電筒 App』，它要求讀取『通訊錄』和『位置』權限。", options: [{t:"按允許，不然不能用",c:false}, {t:"拒絕並刪除，手電筒不需要這些資料",c:true}, {t:"只允許位置",c:false}], explanation: "過度索取權限是惡意軟體的特徵。" },
+
+        // === 隱私與備份 ===
+        { category: "隱私", scenario: "打卡", context: "全家去旅行時，最好什麼時候發佈照片打卡？", options: [{t:"即時發佈，讓人知道我在哪",c:false}, {t:"回家後再發佈",c:true}, {t:"出發前預告",c:false}], explanation: "即時打卡會暴露你『家中無人』，可能引來竊賊。" },
+        { category: "隱私", scenario: "私密照", context: "朋友要求你傳一張私密照片，說『只有我看』。你應該？", options: [{t:"傳給他，信任很重要",c:false}, {t:"絕對不傳，數位足跡永遠存在",c:true}, {t:"設定閱後即焚",c:false}], explanation: "照片一旦發出就無法控制，可能被轉發或勒索 (Sextortion)。" },
+        { category: "備份", scenario: "勒索病毒", context: "中了勒索病毒，檔案被鎖住，駭客要求比特幣贖金。", options: [{t:"付錢了事",c:false}, {t:"不付錢，尋求協助並重灌 (前提是有備份)",c:true}, {t:"跟駭客殺價",c:false}], explanation: "付錢不保證能拿回檔案，反而助長犯罪。定期備份才是王道。" },
+        { category: "備份", scenario: "備份原則", context: "重要的學校報告應該備份幾份？", options: [{t:"1份就夠",c:false}, {t:"至少 3 份 (原檔 + 2 份備份)，其中一份在雲端",c:true}, {t:"存在 USB 就好",c:false}], explanation: "遵循 3-2-1 備份原則，確保資料萬無一失。" }
+    ];
+
+    let currentQuestions = [];
+    let currentIndex = 0;
+    let score = 0;
+
+    function shuffleArray(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+    }
+
+    function startGame() {
+        try {
+            const shuffled = shuffleArray([...questionPool]);
+            currentQuestions = shuffled.slice(0, 5);
+            
+            currentIndex = 0;
+            score = 0;
+            
+            document.getElementById('start-screen').style.display = 'none';
+            document.getElementById('result-screen').style.display = 'none';
+            document.getElementById('game-screen').style.display = 'block';
+            showQuestion();
+        } catch (e) {
+            alert("遊戲啟動失敗，請重新整理網頁。\n錯誤：" + e.message);
+            console.error(e);
+        }
+    }
+
+    function showQuestion() {
+        const q = currentQuestions[currentIndex];
+        const container = document.getElementById('quiz-container');
+        
+        // 進度條
+        document.getElementById('progress').style.width = `${(currentIndex / 5) * 100}%`;
+
+        // 隨機排列選項
+        let shuffledOptions = shuffleArray([...q.options]).map((opt, originalIndex) => {
+            return { ...opt, _originalId: originalIndex };
+        });
+
+        let optionsHtml = '';
+        shuffledOptions.forEach((opt, index) => {
+            optionsHtml += `<button class="choice-btn" id="btn-${index}" onclick="checkAnswer(${index})">${opt.t}</button>`;
+        });
+
+        // 儲存當前選項順序以便檢查
+        container.dataset.currentOptions = JSON.stringify(shuffledOptions);
+
+        container.innerHTML = `
+            <div class="question-card active">
+                <span class="tag">${q.category}</span>
+                <div class="scenario">Q${currentIndex + 1}: ${q.scenario}</div>
+                <div class="context">${q.context}</div>
+                <div class="options">${optionsHtml}</div>
+            </div>
+        `;
+        
+        document.getElementById('feedback').style.display = 'none';
+        document.getElementById('next-btn').style.display = 'none';
+    }
+
+    function checkAnswer(selectedIndex) {
+        const container = document.getElementById('quiz-container');
+        const currentOptions = JSON.parse(container.dataset.currentOptions);
+        const isCorrect = currentOptions[selectedIndex].c;
+        const q = currentQuestions[currentIndex];
+        
+        const feedbackEl = document.getElementById('feedback');
+        const btns = document.querySelectorAll('.choice-btn');
+
+        // 鎖定所有按鈕
+        btns.forEach(btn => btn.disabled = true);
+
+        if (isCorrect) {
+            score++;
+            feedbackEl.className = 'feedback correct';
+            feedbackEl.innerHTML = `<strong>✅ 答對了！</strong><br>${q.explanation}`;
+            document.getElementById(`btn-${selectedIndex}`).style.backgroundColor = '#d4edda';
+            document.getElementById(`btn-${selectedIndex}`).style.borderColor = '#c3e6cb';
+        } else {
+            feedbackEl.className = 'feedback wrong';
+            feedbackEl.innerHTML = `<strong>❌ 答錯了。</strong><br>${q.explanation}`;
+            document.getElementById(`btn-${selectedIndex}`).style.backgroundColor = '#f8d7da';
+            document.getElementById(`btn-${selectedIndex}`).style.borderColor = '#f5c6cb';
+            
+            // 顯示正確答案
+            currentOptions.forEach((opt, idx) => {
+                if(opt.c) {
+                     const correctBtn = document.getElementById(`btn-${idx}`);
+                     correctBtn.style.backgroundColor = '#d4edda';
+                     correctBtn.innerHTML += ' (正確答案)';
+                }
+            });
+        }
+
+        feedbackEl.style.display = 'block';
+        document.getElementById('next-btn').style.display = 'inline-block';
+    }
+
+    function nextQuestion() {
+        currentIndex++;
+        if (currentIndex < 5) {
+            showQuestion();
+        } else {
+            showResult();
+        }
+    }
+
+    function showResult() {
+        document.getElementById('game-screen').style.display = 'none';
+        document.getElementById('result-screen').style.display = 'block';
+        
+        const scoreDisplay = document.getElementById('final-score');
+        const msgDisplay = document.getElementById('result-message');
+        
+        scoreDisplay.innerText = `${score} / 5`;
+
+        if (score === 5) {
+            msgDisplay.innerHTML = "完美！你是 TSK 的網絡安全守護者！🛡️<br>下次試試能不能再次滿分？";
+        } else if (score >= 3) {
+            msgDisplay.innerText = "做得不錯！有些陷阱要小心喔。再試一次？";
+        } else {
+            msgDisplay.innerText = "別灰心，網絡陷阱無處不在。再玩一次來學習更多！";
+        }
+    }
+</script>
+
+</body>
+</html>
